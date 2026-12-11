@@ -178,45 +178,6 @@
       100% { transform: rotate(360deg); }
     }
     
-    .operator-section {
-      margin-bottom: 20px;
-      padding: 16px;
-      background: #f8f9ff;
-      border-radius: 12px;
-      border: 1px solid #e0e0e0;
-    }
-    
-    .operator-section label {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: #555;
-      margin-bottom: 8px;
-    }
-    
-    .operator-section input {
-      width: 100%;
-      padding: 12px 14px;
-      border: 2px solid #e0e0e0;
-      border-radius: 8px;
-      font-size: 16px;
-      font-weight: 600;
-      letter-spacing: 2px;
-      transition: border-color 0.3s;
-    }
-    
-    .operator-section input:focus {
-      outline: none;
-      border-color: #667eea;
-    }
-    
-    .operator-section small {
-      display: block;
-      margin-top: 6px;
-      font-size: 12px;
-      color: #888;
-    }
-    
     .stats {
       margin-top: 20px;
       padding: 16px;
@@ -252,20 +213,6 @@
     </div>
     
     <div class="content">
-      <!-- DNI del operador (admin que escanea) -->
-      <div class="operator-section">
-        <label for="operatorDni">👤 DNI del operador (administrador)</label>
-        <input 
-          type="text" 
-          id="operatorDni" 
-          inputmode="numeric" 
-          maxlength="10" 
-          placeholder="Ingresa tu DNI"
-          autocomplete="off"
-        />
-        <small>Este DNI debe tener rol "adm" en el sistema</small>
-      </div>
-
       <!-- Botones de control -->
       <div class="control-buttons">
         <button id="startButton" class="btn btn-primary">▶️ Activar Cámara</button>
@@ -302,7 +249,6 @@
     const status = document.getElementById('status');
     const startButton = document.getElementById('startButton');
     const stopButton = document.getElementById('stopButton');
-    const operatorDniInput = document.getElementById('operatorDni');
     const scanCountEl = document.getElementById('scanCount');
     
     let stream = null;
@@ -310,18 +256,7 @@
     let lastScannedCode = '';
     let lastScanTime = 0;
     let todayCount = 0;
-    const SCAN_COOLDOWN = 3000; // 3 segundos entre escaneos iguales
-
-    // Cargar DNI del operador desde localStorage
-    const savedOperator = localStorage.getItem('operatorDni');
-    if (savedOperator) operatorDniInput.value = savedOperator;
-
-    // Guardar DNI del operador cuando cambie
-    operatorDniInput.addEventListener('input', () => {
-      let v = operatorDniInput.value.replace(/\D/g, '').replace(/^0+/, '');
-      operatorDniInput.value = v;
-      localStorage.setItem('operatorDni', v);
-    });
+    const SCAN_COOLDOWN = 3000;
 
     /**
      * EXTRAER DNI del QR
@@ -357,17 +292,10 @@
      */
     async function registrarAsistencia(qrCode) {
       const dni = extraerDni(qrCode);
-      const operadorDni = operatorDniInput.value.trim();
       
       if (!dni) {
         status.className = 'status-error';
-        status.innerHTML = '⚠️ QR no contiene DNI válido';
-        return;
-      }
-
-      if (!operadorDni || operadorDni.length < 6) {
-        status.className = 'status-error';
-        status.innerHTML = '⚠️ Ingresa el DNI del operador primero';
+        status.innerHTML = '⚠️ QR no contiene DNI válido<br><small style="font-size:12px">' + qrCode.substring(0, 50) + '</small>';
         return;
       }
 
@@ -386,7 +314,7 @@
           body: JSON.stringify({
             action: 'registrarAsistencia',
             dniEscaneado: dni,
-            operadorDni: operadorDni
+            operadorDni: 'SISTEMA'
           })
         });
         
@@ -426,10 +354,11 @@
         
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const code = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: "dontInvert"
+          inversionAttempts: "attemptBoth"
         });
 
         if (code && code.data) {
+          console.log('QR detectado:', code.data);
           registrarAsistencia(code.data);
         }
       }
@@ -441,13 +370,6 @@
      * INICIAR CÁMARA
      */
     async function startScanner() {
-      const operadorDni = operatorDniInput.value.trim();
-      if (!operadorDni || operadorDni.length < 6) {
-        status.className = 'status-error';
-        status.innerHTML = '⚠️ Ingresa el DNI del operador primero';
-        return;
-      }
-
       try {
         status.className = 'status-info';
         status.innerHTML = '🔄 Iniciando cámara...';
