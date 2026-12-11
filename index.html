@@ -147,6 +147,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-direction: column;
     }
     
     .status-info { background: #e8eaf6; color: #5e35b1; }
@@ -213,13 +214,11 @@
     </div>
     
     <div class="content">
-      <!-- Botones de control -->
       <div class="control-buttons">
         <button id="startButton" class="btn btn-primary">▶️ Activar Cámara</button>
         <button id="stopButton" class="btn btn-danger">⏹️ Detener</button>
       </div>
 
-      <!-- Video en vivo -->
       <div id="videoContainer">
         <video id="video" playsinline></video>
         <div class="video-overlay">
@@ -227,13 +226,11 @@
         </div>
       </div>
       
-      <!-- Estado -->
       <div id="status" class="status-info">Presiona el botón para iniciar</div>
 
-      <!-- Contador de registros -->
       <div class="stats">
         <div class="count" id="scanCount">0</div>
-        <div class="label">asistencias registradas hoy</div>
+        <div class="label">asistencias registradas</div>
       </div>
     </div>
   </div>
@@ -241,7 +238,8 @@
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   
   <script>
-const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkRnpvgNPtukvkChhrdgVgZ4-S79p8dkYjw5dhsb38-PoFE/exec";
+    // ✅ URL REAL DE TU WEB APP
+    const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkRnpvgNPtukvkChhrdgVgZ4-S79p8dkYjw5dhsb38-PoFE/exec";
 
     const video = document.getElementById('video');
     const videoContainer = document.getElementById('videoContainer');
@@ -257,44 +255,29 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
     let todayCount = 0;
     const SCAN_COOLDOWN = 3000;
 
-    /**
-     * EXTRAER DNI del QR
-     * Acepta: "46704250", "ABC_46704250", "https://...&data=46704250"
-     */
     function extraerDni(texto) {
       if (!texto || typeof texto !== 'string') return null;
-      
       let t = texto.trim();
-      
-      // URL con data=
       const m = t.match(/[?&]data=([^&]+)/i);
       if (m) t = decodeURIComponent(m[1]);
-      
-      // URL sin data=
       if (/https?:\/\//i.test(t)) {
         const nums = t.match(/\d{6,10}/g);
         if (nums) t = nums[nums.length - 1];
       }
-      
-      // Formato PREFIX_DNI
       if (t.includes('_')) {
         const parts = t.split('_');
         t = parts[parts.length - 1];
       }
-      
       const dni = t.replace(/\D/g, '').replace(/^0+/, '');
       return (dni.length >= 6 && dni.length <= 10) ? dni : null;
     }
 
-    /**
-     * ENVIAR AL BACKEND
-     */
     async function registrarAsistencia(qrCode) {
       const dni = extraerDni(qrCode);
       
       if (!dni) {
         status.className = 'status-error';
-        status.innerHTML = '⚠️ QR no contiene DNI válido<br><small style="font-size:12px">' + qrCode.substring(0, 50) + '</small>';
+        status.innerHTML = '⚠️ QR no contiene DNI válido';
         return;
       }
 
@@ -309,7 +292,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
       try {
         const response = await fetch(API_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'registrarAsistencia',
             dniEscaneado: dni,
@@ -333,13 +316,10 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
       } catch (err) {
         status.className = 'status-error';
         status.innerHTML = '⚠️ Error de conexión';
-        console.error(err);
+        console.error('Error:', err);
       }
     }
 
-    /**
-     * ESCANEAR EN VIVO
-     */
     function scanQRCode() {
       if (!scanning) return;
 
@@ -365,9 +345,6 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
       requestAnimationFrame(scanQRCode);
     }
 
-    /**
-     * INICIAR CÁMARA
-     */
     async function startScanner() {
       try {
         status.className = 'status-info';
@@ -397,17 +374,12 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
       }
     }
 
-    /**
-     * DETENER CÁMARA
-     */
     function stopScanner() {
       scanning = false;
-      
       if (stream) {
         stream.getTracks().forEach(t => t.stop());
         stream = null;
       }
-      
       video.srcObject = null;
       videoContainer.style.display = 'none';
       startButton.style.display = 'flex';
@@ -416,7 +388,6 @@ const API_URL = "https://script.google.com/macros/s/AKfycbwu8DvyTECN6MIw93YBKlkR
       status.innerHTML = 'Cámara detenida';
     }
 
-    // Event listeners
     startButton.addEventListener('click', startScanner);
     stopButton.addEventListener('click', stopScanner);
 
