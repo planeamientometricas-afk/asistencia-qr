@@ -95,47 +95,9 @@
       display: none;
     }
     
-    #diaSelector {
-      display: none;
-      margin-bottom: 24px;
-    }
-    
-    .dia-label {
-      font-size: 14px;
-      font-weight: 600;
-      color: #333;
-      margin-bottom: 12px;
-      display: block;
-    }
-    
-    .dia-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-    }
-    
-    .dia-btn {
-      padding: 12px;
-      border: 2px solid #e0e0e0;
-      background: white;
-      border-radius: 10px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.3s ease;
-      color: #666;
-    }
-    
-    .dia-btn:hover {
-      border-color: #667eea;
-      background: #f8f9ff;
+    .btn-danger:hover {
       transform: translateY(-2px);
-    }
-    
-    .dia-btn.active {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      color: white;
-      border-color: transparent;
-      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+      box-shadow: 0 6px 20px rgba(245, 87, 108, 0.5);
     }
     
     #videoContainer {
@@ -216,11 +178,69 @@
       100% { transform: rotate(360deg); }
     }
     
+    .operator-section {
+      margin-bottom: 20px;
+      padding: 16px;
+      background: #f8f9ff;
+      border-radius: 12px;
+      border: 1px solid #e0e0e0;
+    }
+    
+    .operator-section label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+      margin-bottom: 8px;
+    }
+    
+    .operator-section input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      transition: border-color 0.3s;
+    }
+    
+    .operator-section input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .operator-section small {
+      display: block;
+      margin-top: 6px;
+      font-size: 12px;
+      color: #888;
+    }
+    
+    .stats {
+      margin-top: 20px;
+      padding: 16px;
+      background: #f0f4ff;
+      border-radius: 12px;
+      text-align: center;
+    }
+    
+    .stats .count {
+      font-size: 32px;
+      font-weight: 700;
+      color: #667eea;
+    }
+    
+    .stats .label {
+      font-size: 13px;
+      color: #666;
+      margin-top: 4px;
+    }
+    
     @media (max-width: 480px) {
       .container { border-radius: 16px; }
       .header h1 { font-size: 20px; }
       .content { padding: 20px; }
-      .dia-grid { grid-template-columns: repeat(2, 1fr); }
     }
   </style>
 </head>
@@ -228,27 +248,31 @@
   <div class="container">
     <div class="header">
       <h1>📱 Registro de Asistencia</h1>
-      <p>Escanea el código QR para registrar tu presencia</p>
+      <p>Escanea el código QR para registrar la asistencia</p>
     </div>
     
     <div class="content">
+      <!-- DNI del operador (admin que escanea) -->
+      <div class="operator-section">
+        <label for="operatorDni">👤 DNI del operador (administrador)</label>
+        <input 
+          type="text" 
+          id="operatorDni" 
+          inputmode="numeric" 
+          maxlength="10" 
+          placeholder="Ingresa tu DNI"
+          autocomplete="off"
+        />
+        <small>Este DNI debe tener rol "adm" en el sistema</small>
+      </div>
+
+      <!-- Botones de control -->
       <div class="control-buttons">
         <button id="startButton" class="btn btn-primary">▶️ Activar Cámara</button>
         <button id="stopButton" class="btn btn-danger">⏹️ Detener</button>
       </div>
-      
-      <div id="diaSelector">
-        <label class="dia-label">Selecciona el día de la capacitación:</label>
-        <div class="dia-grid">
-          <button class="dia-btn" data-dia="1">Día 1</button>
-          <button class="dia-btn" data-dia="2">Día 2</button>
-          <button class="dia-btn" data-dia="3">Día 3</button>
-          <button class="dia-btn" data-dia="4">Día 4</button>
-          <button class="dia-btn" data-dia="5">Día 5</button>
-          <button class="dia-btn" data-dia="6">Día 6</button>
-        </div>
-      </div>
 
+      <!-- Video en vivo -->
       <div id="videoContainer">
         <video id="video" playsinline></video>
         <div class="video-overlay">
@@ -256,7 +280,14 @@
         </div>
       </div>
       
+      <!-- Estado -->
       <div id="status" class="status-info">Presiona el botón para iniciar</div>
+
+      <!-- Contador de registros -->
+      <div class="stats">
+        <div class="count" id="scanCount">0</div>
+        <div class="label">asistencias registradas hoy</div>
+      </div>
     </div>
   </div>
 
@@ -271,20 +302,32 @@
     const status = document.getElementById('status');
     const startButton = document.getElementById('startButton');
     const stopButton = document.getElementById('stopButton');
-    const diaSelector = document.getElementById('diaSelector');
+    const operatorDniInput = document.getElementById('operatorDni');
+    const scanCountEl = document.getElementById('scanCount');
     
     let stream = null;
     let scanning = false;
-    let selectedDia = null;
     let lastScannedCode = '';
     let lastScanTime = 0;
-    const SCAN_COOLDOWN = 3000;
+    let todayCount = 0;
+    const SCAN_COOLDOWN = 3000; // 3 segundos entre escaneos iguales
+
+    // Cargar DNI del operador desde localStorage
+    const savedOperator = localStorage.getItem('operatorDni');
+    if (savedOperator) operatorDniInput.value = savedOperator;
+
+    // Guardar DNI del operador cuando cambie
+    operatorDniInput.addEventListener('input', () => {
+      let v = operatorDniInput.value.replace(/\D/g, '').replace(/^0+/, '');
+      operatorDniInput.value = v;
+      localStorage.setItem('operatorDni', v);
+    });
 
     /**
-     * EXTRAER ID/DNI del QR
+     * EXTRAER DNI del QR
      * Acepta: "46704250", "ABC_46704250", "https://...&data=46704250"
      */
-    function extraerId(texto) {
+    function extraerDni(texto) {
       if (!texto || typeof texto !== 'string') return null;
       
       let t = texto.trim();
@@ -299,37 +342,38 @@
         if (nums) t = nums[nums.length - 1];
       }
       
-      // Formato PREFIX_ID
+      // Formato PREFIX_DNI
       if (t.includes('_')) {
         const parts = t.split('_');
         t = parts[parts.length - 1];
       }
       
-      const id = t.replace(/\D/g, '').replace(/^0+/, '');
-      return (id.length >= 6 && id.length <= 10) ? id : null;
+      const dni = t.replace(/\D/g, '').replace(/^0+/, '');
+      return (dni.length >= 6 && dni.length <= 10) ? dni : null;
     }
 
     /**
      * ENVIAR AL BACKEND
      */
-    async function sendToSheet(qrCode) {
-      const id = extraerId(qrCode);
+    async function registrarAsistencia(qrCode) {
+      const dni = extraerDni(qrCode);
+      const operadorDni = operatorDniInput.value.trim();
       
-      if (!id) {
+      if (!dni) {
         status.className = 'status-error';
-        status.innerHTML = '⚠️ QR no contiene ID válido';
+        status.innerHTML = '⚠️ QR no contiene DNI válido';
+        return;
+      }
+
+      if (!operadorDni || operadorDni.length < 6) {
+        status.className = 'status-error';
+        status.innerHTML = '⚠️ Ingresa el DNI del operador primero';
         return;
       }
 
       const now = Date.now();
       if (qrCode === lastScannedCode && (now - lastScanTime) < SCAN_COOLDOWN) return;
       
-      if (!selectedDia) {
-        status.className = 'status-error';
-        status.innerHTML = '⚠️ Selecciona un día primero';
-        return;
-      }
-
       lastScannedCode = qrCode;
       lastScanTime = now;
       status.className = 'status-info';
@@ -341,18 +385,20 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             action: 'registrarAsistencia',
-            id: id,
-            dia: selectedDia,
-            estado: 'ASISTIÓ'
+            dniEscaneado: dni,
+            operadorDni: operadorDni
           })
         });
         
         const data = await response.json();
 
-        if (data.success) {
+        if (data.success && data.data && data.data.ok) {
+          const res = data.data;
           status.className = 'status-success';
-          status.innerHTML = `✅ ¡Registrado!<br><small>ID: ${id} - Día ${selectedDia}</small>`;
+          status.innerHTML = `✅ ${res.tipo}<br><small>${res.nombre} · ${res.hora}</small>`;
           if (navigator.vibrate) navigator.vibrate(200);
+          todayCount++;
+          scanCountEl.textContent = todayCount;
         } else {
           status.className = 'status-error';
           status.innerHTML = `❌ ${data.error || 'No registrado'}`;
@@ -384,7 +430,7 @@
         });
 
         if (code && code.data) {
-          sendToSheet(code.data);
+          registrarAsistencia(code.data);
         }
       }
       
@@ -395,6 +441,13 @@
      * INICIAR CÁMARA
      */
     async function startScanner() {
+      const operadorDni = operatorDniInput.value.trim();
+      if (!operadorDni || operadorDni.length < 6) {
+        status.className = 'status-error';
+        status.innerHTML = '⚠️ Ingresa el DNI del operador primero';
+        return;
+      }
+
       try {
         status.className = 'status-info';
         status.innerHTML = '🔄 Iniciando cámara...';
@@ -408,12 +461,11 @@
         
         scanning = true;
         videoContainer.style.display = 'block';
-        diaSelector.style.display = 'block';
         startButton.style.display = 'none';
         stopButton.style.display = 'flex';
         
         status.className = 'status-info';
-        status.innerHTML = '📷 Apunta al QR y selecciona el día';
+        status.innerHTML = '📷 Apunta al QR del invitado';
         
         requestAnimationFrame(scanQRCode);
       } catch (err) {
@@ -437,12 +489,8 @@
       
       video.srcObject = null;
       videoContainer.style.display = 'none';
-      diaSelector.style.display = 'none';
       startButton.style.display = 'flex';
       stopButton.style.display = 'none';
-      selectedDia = null;
-      
-      document.querySelectorAll('.dia-btn').forEach(b => b.classList.remove('active'));
       status.className = 'status-info';
       status.innerHTML = 'Cámara detenida';
     }
@@ -450,14 +498,6 @@
     // Event listeners
     startButton.addEventListener('click', startScanner);
     stopButton.addEventListener('click', stopScanner);
-
-    document.querySelectorAll('.dia-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.dia-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedDia = btn.dataset.dia;
-      });
-    });
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && scanning) stopScanner();
